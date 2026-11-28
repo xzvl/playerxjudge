@@ -160,12 +160,27 @@ export function computeLeagueStandings(players: StandingsPlayer[], matches: Stan
 // "Generate elite": the top `eliteCount` players by standings become elite
 // (in rank order); everyone else is a sub, also in rank order. Only players
 // currently on the roster are placed.
+//
+// With `recentWinFirst`, each player's latest match result decides the
+// bucket before the standings do: winners first, then players with a tie or
+// no matches, then losers. So a player who lost their last game drops behind
+// the next sub who didn't, and the standings only order players inside a bucket.
 export function generateEliteLineup(
   standings: StandingsRow[],
   rosterProfileIds: string[],
-  eliteCount: number
+  eliteCount: number,
+  { recentWinFirst = false }: { recentWinFirst?: boolean } = {}
 ): { elite: string[]; subs: string[] } {
   const onRoster = new Set(rosterProfileIds);
-  const ranked = standings.filter((r) => onRoster.has(r.profileId)).map((r) => r.profileId);
+  let rows = standings.filter((r) => onRoster.has(r.profileId));
+  if (recentWinFirst) {
+    const bucket = (r: StandingsRow) => {
+      const last = r.form[r.form.length - 1];
+      return last === "W" ? 0 : last === "L" ? 2 : 1;
+    };
+    // Array.sort is stable, so standings order holds within a bucket.
+    rows = [...rows].sort((a, b) => bucket(a) - bucket(b));
+  }
+  const ranked = rows.map((r) => r.profileId);
   return { elite: ranked.slice(0, eliteCount), subs: ranked.slice(eliteCount) };
 }

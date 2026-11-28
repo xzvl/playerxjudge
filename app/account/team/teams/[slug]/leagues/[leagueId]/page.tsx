@@ -44,7 +44,7 @@ export default async function LeaguePage({
 
   const stats: Record<string, RosterPlayerStats> = {};
   for (const r of view.standings) {
-    stats[r.profileId] = { rank: r.rank, record: `${r.wins}-${r.losses}-${r.ties}`, score: r.score, played: r.played };
+    stats[r.profileId] = { rank: r.rank, record: `${r.wins}-${r.losses}-${r.ties}`, score: r.score, diff: r.pointsDiff, played: r.played };
   }
   const rosterIds = new Set(view.roster.map((r) => r.profile.id));
   const available = members.filter((m) => !rosterIds.has(m.profile.id)).map((m) => m.profile);

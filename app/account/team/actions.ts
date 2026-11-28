@@ -604,7 +604,7 @@ export async function saveRosterOrder(leagueId: string, elite: string[], subs: s
   return ok();
 }
 
-export async function generateLeagueElite(leagueId: string): Promise<TeamActionState> {
+export async function generateLeagueElite(leagueId: string, recentWinFirst = false): Promise<TeamActionState> {
   const ctx = await leagueManagerContext(leagueId);
   if (typeof ctx === "string") return fail(ctx);
 
@@ -637,7 +637,7 @@ export async function generateLeagueElite(leagueId: string): Promise<TeamActionS
       })
     )
   );
-  const { elite, subs } = generateEliteLineup(standings, currentOrder, ctx.league.elite_count);
+  const { elite, subs } = generateEliteLineup(standings, currentOrder, ctx.league.elite_count, { recentWinFirst: recentWinFirst === true });
 
   const error = await writeRosterOrder(ctx.supabase, leagueId, elite, subs);
   if (error) return fail(error);

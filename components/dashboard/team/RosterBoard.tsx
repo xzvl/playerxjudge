@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, GripVertical, Sparkles, Trash2, UserPlus, Users } from "lucide-react";
 
 import { addToLeagueRoster, generateLeagueElite, removeFromLeagueRoster, saveRosterOrder } from "@/app/account/team/actions";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ConfirmActionButton } from "@/components/dashboard/team/ConfirmActionButton";
 import { PlayerCell } from "@/components/dashboard/team/team-ui";
 import { EmptyState } from "@/components/dashboard/erp";
 import { PlayerLoadingScreen } from "@/components/tournaments/player/PlayerLoadingScreen";
@@ -20,6 +21,7 @@ export interface RosterPlayerStats {
   rank: number;
   record: string; // "W-L-T"
   score: number;
+  diff: number;
   played: number;
 }
 
@@ -192,16 +194,7 @@ export function RosterBoard({
           </p>
           <div className="flex flex-wrap gap-2">
             <AddPlayersButton leagueId={leagueId} available={available} />
-            <ConfirmActionButton
-              title="Generate the elite lineup?"
-              description={`The top ${eliteCount} players in the current standings become elite, in rank order. Everyone else becomes a sub, also in rank order. Ties keep today's order.`}
-              confirmLabel="Generate"
-              destructive={false}
-              onConfirm={() => generateLeagueElite(leagueId)}
-              onDone={() => router.refresh()}
-            >
-              <Sparkles /> Generate elite
-            </ConfirmActionButton>
+            <GenerateEliteButton leagueId={leagueId} eliteCount={eliteCount} />
           </div>
         </div>
       ) : null}
@@ -229,12 +222,15 @@ export function RosterBoard({
               canManage={canManage}
               handlers={rowHandlers("elite", i)}
               actions={
-                <>
-                  <IconAction label="Move up" disabled={i === 0} onClick={() => moveWithin("elite", i, i - 1)} icon={ArrowUp} />
-                  <IconAction label="Move down" disabled={i === elite.length - 1} onClick={() => moveWithin("elite", i, i + 1)} icon={ArrowDown} />
-                  <IconAction label="Move to subs" onClick={() => demote(i)} icon={ArrowDownToLine} />
-                  <RemoveAction leagueId={leagueId} profile={p} />
-                </>
+                <RowActions
+                  leagueId={leagueId}
+                  profile={p}
+                  moves={[
+                    { label: "Move up", icon: <ArrowUp />, disabled: i === 0, onSelect: () => moveWithin("elite", i, i - 1) },
+                    { label: "Move down", icon: <ArrowDown />, disabled: i === elite.length - 1, onSelect: () => moveWithin("elite", i, i + 1) },
+                    { label: "Move to subs", icon: <ArrowDownToLine />, onSelect: () => demote(i) },
+                  ]}
+                />
               }
             />
           ))}
@@ -287,16 +283,19 @@ export function RosterBoard({
               canManage={canManage}
               handlers={rowHandlers("sub", i)}
               actions={
-                <>
-                  <IconAction label="Move up" disabled={i === 0} onClick={() => moveWithin("sub", i, i - 1)} icon={ArrowUp} />
-                  <IconAction label="Move down" disabled={i === subs.length - 1} onClick={() => moveWithin("sub", i, i + 1)} icon={ArrowDown} />
-                  <IconAction
-                    label={elite.length < eliteCount ? "Promote to elite" : "Swap with last elite"}
-                    onClick={() => promote(i)}
-                    icon={ArrowUpToLine}
-                  />
-                  <RemoveAction leagueId={leagueId} profile={p} />
-                </>
+                <RowActions
+                  leagueId={leagueId}
+                  profile={p}
+                  moves={[
+                    { label: "Move up", icon: <ArrowUp />, disabled: i === 0, onSelect: () => moveWithin("sub", i, i - 1) },
+                    { label: "Move down", icon: <ArrowDown />, disabled: i === subs.length - 1, onSelect: () => moveWithin("sub", i, i + 1) },
+                    {
+                      label: elite.length < eliteCount ? "Move to elite" : "Swap with last elite",
+                      icon: <ArrowUpToLine />,
+                      onSelect: () => promote(i),
+                    },
+                  ]}
+                />
               }
             />
           ))}
@@ -360,7 +359,7 @@ function RosterRow({
     <li
       {...handlers}
       className={cn(
-        "group flex min-h-11 items-center gap-3 border-b border-outline-variant/15 px-3 py-1.5 last:border-0 transition-colors",
+        "group flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap border-b border-outline-variant/15 px-3 py-1.5 last:border-0 transition-colors",
         canManage && "cursor-grab active:cursor-grabbing",
         isDragging && "opacity-40",
         isOver && "bg-primary/5 shadow-[inset_0_2px_0_0_rgb(var(--m3-primary))]"
@@ -374,55 +373,137 @@ function RosterRow({
         <PlayerCell profile={profile} />
       </div>
       {stats ? (
-        <div className="hidden shrink-0 items-center gap-4 text-xs tabular-nums text-on-surface/60 sm:flex">
+        <div
+          className={cn(
+            "order-last flex basis-full items-center gap-4 text-xs tabular-nums text-on-surface/60 sm:order-none sm:basis-auto sm:shrink-0 sm:pl-0",
+            canManage ? "pl-12" : "pl-8"
+          )}
+        >
           <span title="Standings rank">#{stats.rank}</span>
-          <span title="Wins-Losses-Ties" className="w-14 text-right">
+          <span title="Wins-Losses-Ties" className="sm:w-14 sm:text-right">
             {stats.record}
           </span>
-          <span title="Score" className="w-10 text-right font-medium text-on-surface">
+          <span title="Score" className="font-medium text-on-surface sm:w-12 sm:text-right">
             {stats.score} pts
+          </span>
+          <span
+            title="Points difference"
+            className={cn("sm:w-14 sm:text-right", stats.diff > 0 && "text-emerald-500", stats.diff < 0 && "text-primary")}
+          >
+            {stats.diff > 0 ? `+${stats.diff}` : stats.diff} diff
           </span>
         </div>
       ) : null}
-      {canManage ? <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">{actions}</div> : null}
+      {canManage ? <div className="shrink-0">{actions}</div> : null}
     </li>
   );
 }
 
-function IconAction({
-  label,
-  icon: Icon,
-  onClick,
-  disabled,
-}: {
+interface RowMove {
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  onClick: () => void;
+  icon: React.ReactNode;
   disabled?: boolean;
-}) {
+  onSelect: () => void;
+}
+
+// One "..." menu per row: the moves, then Remove (which confirms first).
+function RowActions({ leagueId, profile, moves }: { leagueId: string; profile: ProfileSummary; moves: RowMove[] }) {
+  const router = useRouter();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useBusyTransition();
+
   return (
-    <Button type="button" variant="ghost" size="icon" className="erp:h-7 erp:w-7" aria-label={label} onClick={onClick} disabled={disabled}>
-      <Icon />
-    </Button>
+    <>
+      <ActionMenu
+        label={`Actions for ${profile.displayName}`}
+        items={[...moves, { label: "Remove", icon: <Trash2 />, destructive: true, onSelect: () => setConfirmOpen(true) }]}
+      />
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={(next) => {
+          setConfirmOpen(next);
+          if (!next) setError(null);
+        }}
+        title={`Remove ${profile.displayName} from this league?`}
+        description="They stay on the team. Their logged matches stay in the league history."
+        confirmLabel="Remove"
+        pending={pending}
+        error={error}
+        onConfirm={() =>
+          startTransition(async () => {
+            setError(null);
+            const result = await removeFromLeagueRoster(leagueId, profile.id);
+            if (result.status === "error") return setError(result.message ?? "Couldn't remove them.");
+            setConfirmOpen(false);
+            router.refresh();
+          })
+        }
+      />
+    </>
   );
 }
 
-function RemoveAction({ leagueId, profile }: { leagueId: string; profile: ProfileSummary }) {
+function GenerateEliteButton({ leagueId, eliteCount }: { leagueId: string; eliteCount: number }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [recentWin, setRecentWin] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useBusyTransition();
+
   return (
-    <ConfirmActionButton
-      title={`Remove ${profile.displayName} from this league?`}
-      description="They stay on the team. Their logged matches stay in the league history."
-      confirmLabel="Remove"
-      variant="ghost"
-      size="icon"
-      className="erp:h-7 erp:w-7"
-      aria-label={`Remove ${profile.displayName} from roster`}
-      onConfirm={() => removeFromLeagueRoster(leagueId, profile.id)}
-      onDone={() => router.refresh()}
-    >
-      <Trash2 />
-    </ConfirmActionButton>
+    <>
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <Sparkles /> Generate elite
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setError(null);
+        }}
+        title="Generate the elite lineup?"
+        description={`The top ${eliteCount} players in the current standings become elite, in rank order. Everyone else becomes a sub, also in rank order. Ties keep today's order.`}
+        confirmLabel="Generate"
+        destructive={false}
+        pending={pending}
+        error={error}
+        onConfirm={() =>
+          startTransition(async () => {
+            setError(null);
+            const result = await generateLeagueElite(leagueId, recentWin);
+            if (result.status === "error") return setError(result.message ?? "Couldn't generate the lineup.");
+            setOpen(false);
+            router.refresh();
+          })
+        }
+      >
+        <div className="flex items-start justify-between gap-3 rounded-md border border-outline-variant/25 p-3">
+          <div className="min-w-0">
+            <p id="recent-win-label" className="text-[13px] font-medium">
+              Based on recent winning game
+            </p>
+            <p className="mt-0.5 text-xs text-on-surface/55">
+              Players who won their latest match are placed first, ahead of the stats. Players who lost it drop behind, so the next sub takes
+              their elite spot.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={recentWin}
+            aria-labelledby="recent-win-label"
+            onClick={() => setRecentWin((v) => !v)}
+            className={cn("relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors", recentWin ? "bg-primary" : "bg-on-surface/25")}
+          >
+            <span
+              className={cn("absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform", recentWin && "translate-x-4")}
+            />
+            <span className="sr-only">{recentWin ? "On" : "Off"}</span>
+          </button>
+        </div>
+      </ConfirmDialog>
+    </>
   );
 }
 

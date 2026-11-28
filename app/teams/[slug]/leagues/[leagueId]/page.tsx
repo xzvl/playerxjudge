@@ -64,7 +64,10 @@ export default async function PublicLeaguePage({ params, searchParams }: { param
         </div>
         {s ? (
           <span className="shrink-0 text-xs tabular-nums text-on-surface/60">
-            {s.wins}-{s.losses}-{s.ties} · <span className="font-medium text-on-surface">{s.score}</span>
+            {s.wins}-{s.losses}-{s.ties} · <span className="font-medium text-on-surface">{s.score} pts</span> ·{" "}
+            <span className={s.pointsDiff > 0 ? "text-emerald-500" : s.pointsDiff < 0 ? "text-primary" : undefined}>
+              {s.pointsDiff > 0 ? `+${s.pointsDiff}` : s.pointsDiff}
+            </span>
           </span>
         ) : null}
       </li>

@@ -37,8 +37,69 @@ export function StandingsTable({
 
   if (rows.length === 0) return <p className="text-[13px] text-on-surface/50">No players on the roster yet.</p>;
 
+  const diffText = (n: number) => (n > 0 ? `+${n}` : String(n));
+  const diffClass = (n: number) => cn(n > 0 && "text-emerald-500", n < 0 && "text-primary");
+
+  const playerLabel = (r: StandingsRow) => {
+    const profile = get(r.profileId);
+    const slot = slotById?.[r.profileId];
+    if (!profile) return r.name;
+    return (
+      <PlayerCell
+        profile={profile}
+        sub={
+          <>
+            {slot ? (
+              <span className={cn("mr-1.5 font-medium", slot === "elite" ? "text-amber-500" : "text-on-surface/50")}>
+                {slot === "elite" ? "Elite" : "Sub"}
+              </span>
+            ) : null}
+            {matchHistoryHref && r.played > 0 ? (
+              <a href={matchHistoryHref(r.profileId)} className="hover:text-on-surface hover:underline">
+                {r.played} match{r.played === 1 ? "" : "es"}
+              </a>
+            ) : (
+              `${r.played} match${r.played === 1 ? "" : "es"}`
+            )}
+          </>
+        }
+      />
+    );
+  };
+
   return (
-    <DragScroll>
+    <>
+      {/* Mobile / tablet: one card row per player; W-L-T, Score, Pts diff and Pts always visible. */}
+      <ol className="divide-y divide-outline-variant/15 md:hidden">
+        {rows.map((r) => (
+          <li key={r.profileId} className="px-3 py-2.5">
+            <div className="flex items-center gap-3">
+              <span className="w-6 shrink-0 text-right text-xs tabular-nums text-on-surface/55">{r.rank}</span>
+              <div className="min-w-0 flex-1">{playerLabel(r)}</div>
+              <span className="flex shrink-0 gap-0.5">
+                {r.form.slice(-5).map((res, i) => (
+                  <ResultPill key={i} result={res} />
+                ))}
+              </span>
+            </div>
+            <dl className="mt-2 grid grid-cols-4 gap-2 pl-9 text-center tabular-nums">
+              {[
+                { k: "W-L-T", v: `${r.wins}-${r.losses}-${r.ties}`, c: "" },
+                { k: "Score", v: String(r.score), c: "font-semibold" },
+                { k: "Pts diff", v: diffText(r.pointsDiff), c: diffClass(r.pointsDiff) },
+                { k: "Pts", v: String(r.points), c: "" },
+              ].map((c) => (
+                <div key={c.k} className="rounded-md bg-surface-container px-1 py-1">
+                  <dt className="text-[10px] uppercase tracking-wide text-on-surface/45">{c.k}</dt>
+                  <dd className={cn("text-[13px]", c.c)}>{c.v}</dd>
+                </div>
+              ))}
+            </dl>
+          </li>
+        ))}
+      </ol>
+
+      <DragScroll className="hidden md:block">
       <table className="w-full text-left text-[13px]">
         <thead className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:whitespace-nowrap [&_th]:border-b [&_th]:border-outline-variant/20 [&_th]:bg-surface-container-low [&_th]:py-2 [&_th]:text-xs [&_th]:font-medium [&_th]:text-on-surface/60">
           <tr>
@@ -113,6 +174,7 @@ export function StandingsTable({
           })}
         </tbody>
       </table>
-    </DragScroll>
+      </DragScroll>
+    </>
   );
 }
